@@ -57,3 +57,32 @@ fn issue_84_strict_invariant_failure_exits_with_code_3() {
     assert_eq!(code_ok, 0);
     assert!(stdout_ok.contains("WT=ok"));
 }
+
+#[test]
+fn issue_189_render_failure_emits_json_error_on_stdout() {
+    let dir = std::env::temp_dir().join(format!("forma-issue189-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let glb = dir.join("partial.glb");
+    let png = dir.join("missing-dir").join("fail.png");
+    let glb_arg = glb.to_str().expect("glb path utf8").to_string();
+    let png_arg = png.to_str().expect("png path utf8").to_string();
+
+    let (code, stdout, stderr) = run_forma(
+        &["eval", "--json", "--out", &glb_arg, "--render", &png_arg, "-"],
+        "a=box(1,1,1)\n",
+    );
+    let glb_written = glb.exists();
+    assert_eq!(code, 1, "render failure must exit 1, stdout={stdout} stderr={stderr}");
+    assert!(stdout.contains("\"ok\":false"), "stdout={stdout} stderr={stderr}");
+    assert!(stdout.contains("render failed"), "stdout={stdout} stderr={stderr}");
+    assert!(glb_written, "GLB written before the render failure should remain");
+
+    let (code_text, stdout_text, stderr_text) =
+        run_forma(&["eval", "--out", &glb_arg, "--render", &png_arg, "-"], "a=box(1,1,1)\n");
+    assert_eq!(code_text, 1, "stderr={stderr_text}");
+    assert!(stderr_text.contains("ERR: render failed"), "stderr={stderr_text}");
+    assert!(!stdout_text.contains("\"ok\":false"), "stdout={stdout_text}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
